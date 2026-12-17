@@ -1,5 +1,7 @@
 # Zero, PAD и BOS в LA-SATF
 
+**[Финальный отчёт (PDF)](docs/final/Паддинг_и_метка_начала_истории_в_тензорных_последовательных_рекомендациях_финальный_отчет.pdf)** · [Итоговые метрики (CSV)](Experiments/tpe_available_budgets/test_summary.csv) · [Как воспроизвести результаты](#финальный-отчёт)
+
 Сравниваем три способа заполнить историю короче 50 событий. Zero оставляет пустые позиции, PAD повторяет служебный айтем, BOS ставит одну метку перед первым событием. Датасеты — MovieLens-1M, Amazon Beauty и Amazon Video Games. Основная метрика — NDCG@10 следующего айтема.
 
 ## Эксперименты
@@ -46,6 +48,18 @@ python scripts/summarize.py --results results/reproduced
 
 ## Финальный отчёт
 
-После установки зависимостей из раздела «Запуск» выполните `python scripts/reproduce_selected.py`. Флаг `--dry-run` проверяет девять конфигураций без обучения. Скрипт запускает только LA-SATF. Сравните results/selected/summary.csv с Experiments/tpe_available_budgets/test_summary.csv. Для дополнительных ноутбуков установите jupyterlab и запускайте его из корня проекта.
+Для воспроизведения раздела 6.7 нужен Python 3.10 или новее. Установите зависимости из раздела «Запуск». Предварительно запускать пилот не требуется. Из корня проекта можно проверить девять [конфигураций LA-SATF](configs) без обучения.
+
+```bash
+python scripts/reproduce_selected.py --dry-run
+```
+
+Для обучения с тремя инициализациями (17, 29 и 43) выполните команду без флага.
+
+```bash
+python scripts/reproduce_selected.py
+```
+
+Сравните `results/selected/summary.csv` со строками Zero, PAD и BOS в [итоговой таблице](Experiments/tpe_available_budgets/test_summary.csv). Скрипт запускает только LA-SATF. Для дополнительных ноутбуков установите JupyterLab и запускайте его из корня проекта.
 
 Для кривых с настройками TPE параметры из отчёта сохранены в results/adaptive_tuning/report/completed_29/selected_configs.csv. Если повторяете сам поиск Beauty, задайте TRIALS_PER_MODE = 29. В ячейках со старым путём 9e5775418308 укажите каталог своего запуска. Для кривых оставьте один selected_configs.csv в путях */completed_29/ или укажите selected_path вручную. Траектория TPE зависит от версии Optuna. Готовые конфигурации не зависят от повторного поиска.
