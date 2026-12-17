@@ -1,0 +1,36 @@
+{
+  "name": "beauty_pad",
+  "datasets": [
+    "beauty"
+  ],
+  "seeds": [
+    17,
+    29,
+    43
+  ],
+  "quantiles": [
+    0.8,
+    0.9
+  ],
+  "k": 50,
+  "tensor": {
+    "rank": 16,
+    "window": 10,
+    "local_rank": 2,
+    "sequence_rank": 1,
+    "scaling": 1.0,
+    "decay": 1.25,
+    "iterations": 15
+  },
+  "sasrec": {
+    "dim": 32,
+    "blocks": 1,
+    "dropout": 0.2,
+    "lr": 0.001,
+    "epochs": 5,
+    "batch_size": 128
+  },
+  "models": [
+    "pad"
+  ]
+}

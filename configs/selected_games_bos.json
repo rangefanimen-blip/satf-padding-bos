@@ -1,0 +1,36 @@
+{
+  "name": "games_bos",
+  "datasets": [
+    "games"
+  ],
+  "seeds": [
+    17,
+    29,
+    43
+  ],
+  "quantiles": [
+    0.8,
+    0.9
+  ],
+  "k": 50,
+  "tensor": {
+    "rank": 24,
+    "window": 8,
+    "local_rank": 1,
+    "sequence_rank": 3,
+    "scaling": 0.45,
+    "decay": 1.25,
+    "iterations": 20
+  },
+  "sasrec": {
+    "dim": 32,
+    "blocks": 1,
+    "dropout": 0.2,
+    "lr": 0.001,
+    "epochs": 5,
+    "batch_size": 128
+  },
+  "models": [
+    "bos"
+  ]
+}

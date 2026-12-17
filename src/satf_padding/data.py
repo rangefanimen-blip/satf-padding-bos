@@ -1,4 +1,4 @@
-"""Train-only vocabulary and global chronological evaluation protocol."""
+"""Скачивает данные и строит временное разбиение с каталогом train."""
 from pathlib import Path
 import gzip
 import hashlib

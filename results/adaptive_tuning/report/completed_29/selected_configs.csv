@@ -1,0 +1,4 @@
+dataset,model,rank,window,local_rank,sequence_rank,scaling,decay,iterations
+beauty,zero,32,10,3,2,0.35,0.75,20
+beauty,pad,16,10,2,1,1.0,1.25,15
+beauty,bos,32,10,1,3,0.35,0.75,20

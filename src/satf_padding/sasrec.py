@@ -1,8 +1,4 @@
-"""Compact PyTorch SASRec baseline: causal attention and sampled BCE.
-
-Architecture follows Kang & McAuley (ICDM 2018); this is our own implementation,
-not an assertion of exact reproduction of the original paper's scores.
-"""
+"""Бейзлайн SASRec с причинным вниманием и sampled BCE."""
 import random
 import numpy as np
 import torch
@@ -62,7 +58,6 @@ class SASRec:
         for _ in range(self.epochs):
             total, count = 0., 0
             for start in range(0, len(examples), self.batch_size):
-                # Permute once per epoch, retaining all examples exactly once.
                 if start == 0:
                     order = self.rng.permutation(len(examples))
                 selected = [examples[i] for i in order[start:start+self.batch_size]]

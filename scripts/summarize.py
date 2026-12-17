@@ -1,4 +1,4 @@
-"""Build report tables/figures from measured trial files, never hardcoded scores."""
+"""Собирает CSV и графики из результатов запусков."""
 import argparse
 import json
 from pathlib import Path

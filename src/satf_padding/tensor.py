@@ -1,9 +1,4 @@
-"""LA-SATF HOOI using sparse position slices, without a dense 4-D tensor.
-
-Independent implementation of Frolov & Oseledets (2023), Algorithms 2,
-Eqs. 18-21. Each positional slice sums all observations: repeated PAD is
-not collapsed into a single user-item observation.
-"""
+"""LA-SATF с разреженными Hankel-свёртками и HOOI."""
 import numpy as np
 from scipy import sparse
 from scipy.linalg import eigh, solve_triangular
@@ -31,7 +26,7 @@ def position_slices(histories, n_items, k, mode="zero", amplitude=1., balance=Fa
         ids, p, v = encode(history, k, mode, n_items, amplitude, balance)
         users.extend([u] * len(p)); items.extend(ids); positions.extend(p); values.extend(v)
     users, items, positions, values = map(np.asarray, (users, items, positions, values))
-    # Always reserve the same zero/special row to keep dimensions/initialization equal.
+    # Служебная строка сохраняет одинаковые размеры факторов, в том числе для Zero.
     shape = (len(histories), n_items + 1)
     result = []
     for p in range(k):
@@ -43,6 +38,44 @@ def attention_matrix(window, decay):
     lag = np.arange(window)[:, None] - np.arange(window)[None, :]
     return np.where(lag >= 0, (np.maximum(lag, 0) + 1.) ** (-decay), 0.)
 
+def transformed_position_gram(k, attention):
+    """Gram matrix of the images of positional basis vectors under A.T @ H."""
+    window = len(attention)
+    positions = np.arange(window)[:, None] + np.arange(k - window + 1)
+    basis = np.eye(k)[positions].transpose(2, 0, 1)
+    transformed = (attention.T @ basis).reshape(k, -1)
+    return transformed @ transformed.T
+
+
+def normalize_training_slices(slices, mode, attention, normalization):
+    k = len(slices)
+    gram = transformed_position_gram(k, attention)
+    if normalization == "marker":
+        if mode == "zero":
+            return slices
+        marker = np.column_stack([matrix[:, -1].toarray().ravel() for matrix in slices])
+        norms = np.sqrt(np.maximum(np.einsum("up,pq,uq->u", marker, gram, marker, optimize=True), 0.))
+        row_factors = np.divide(1., norms, out=np.ones_like(norms), where=norms > 0)
+        normalized = []
+        for matrix in slices:
+            matrix = matrix.tocoo(copy=True)
+            special = matrix.col == matrix.shape[1] - 1
+            matrix.data[special] *= row_factors[matrix.row[special]]
+            normalized.append(matrix.tocsr())
+        return normalized
+
+    squared_norms = np.zeros(slices[0].shape[0])
+    for p, left in enumerate(slices):
+        squared_norms += gram[p, p] * np.asarray(left.multiply(left).sum(axis=1)).ravel()
+        for q in range(p):
+            if gram[p, q]:
+                overlap = left.multiply(slices[q]).sum(axis=1)
+                squared_norms += 2 * gram[p, q] * np.asarray(overlap).ravel()
+    norms = np.sqrt(np.maximum(squared_norms, 0))
+    factors = np.divide(1., norms, out=np.ones_like(norms), where=norms > 0)
+    return [matrix.multiply(factors[:, None]).tocsr() for matrix in slices]
+
+
 def hankel_weights(a, b):
     result = np.zeros((len(a) + len(b) - 1, a.shape[1], b.shape[1]))
     for i in range(a.shape[1]):
@@ -53,7 +86,6 @@ def hankel_weights(a, b):
 def leading_left(matrix, rank):
     if rank > min(matrix.shape):
         raise ValueError(f"Rank {rank} exceeds compressed unfolding {matrix.shape}")
-    # Small Gram matrix + QR avoids expensive SVD of a tall unfolding.
     if matrix.shape[0] <= matrix.shape[1]:
         _, vec = eigh(matrix @ matrix.T, subset_by_index=[matrix.shape[0]-rank, matrix.shape[0]-1])
         return vec[:, ::-1]
@@ -80,18 +112,20 @@ def contract(slices, factors, attention, mode):
     return out.reshape(len(ws), -1)
 
 class LASATF:
-    def __init__(self, n_items, k=50, window=5, rank=12, local_rank=2, sequence_rank=2, decay=1., scaling=1., iterations=3, mode="zero", seed=0, amplitude=1., balance=False, special_scaling="unit"):
+    def __init__(self, n_items, k=50, window=5, rank=12, local_rank=2, sequence_rank=2, decay=1., scaling=1., iterations=3, mode="zero", seed=0, amplitude=1., balance=False, special_scaling="unit", train_normalization="none"):
         self.n_items, self.k, self.mode = n_items, k, mode
         self.window, self.rank, self.local_rank, self.sequence_rank = window, rank, local_rank, sequence_rank
         self.decay, self.scaling, self.iterations, self.seed = decay, scaling, iterations, seed
         self.amplitude, self.balance, self.special_scaling = amplitude, balance, special_scaling
+        if train_normalization not in {"none", "marker", "history"}:
+            raise ValueError("Unknown training normalization")
+        self.train_normalization = train_normalization
 
     def fit(self, histories):
         if not 1 <= self.window <= self.k:
             raise ValueError("window must lie in [1,K]")
         slices = position_slices(histories, self.n_items, self.k, self.mode, self.amplitude, self.balance)
         self.nnz = sum(s.nnz for s in slices)
-        # Popularities use only real train tails. Service row is unit-weight by default.
         counts = np.bincount(np.concatenate([h[-self.k:] for h in histories]), minlength=self.n_items + 1).astype(float)
         if self.special_scaling == "frequency":
             counts[-1] = sum(x[:, -1].count_nonzero() for x in slices)
@@ -102,6 +136,10 @@ class LASATF:
             self.weights[-1] = 1.
         slices = [x.multiply(self.weights).tocsr() for x in slices]
         self.attention = attention_matrix(self.window, self.decay)
+        if self.train_normalization != "none":
+            slices = normalize_training_slices(
+                slices, self.mode, self.attention, self.train_normalization
+            )
         dims = (len(histories), self.n_items + 1, self.window, self.k-self.window+1)
         ranks = (self.rank, self.rank, self.local_rank, self.sequence_rank)
         rng = np.random.default_rng(self.seed)
@@ -125,11 +163,11 @@ class LASATF:
         latent = np.zeros((len(histories), self.rank))
         for row, h in enumerate(histories):
             ids, p, vals = encode(h, self.k, self.mode, self.n_items, self.amplitude, self.balance)
-            # Encode first, then shift left: do not insert a new BOS after shifting.
+            # Сдвиг после кодирования освобождает позицию цели без вставки нового BOS.
             take = p > 0
             ids, p, vals = ids[take], p[take] - 1, vals[take]
             latent[row] = (self.v[ids] * (vals * self.weights[ids] * self.prediction_weights[p])[:, None]).sum(axis=0)
-        # Score only real items. No inverse-popularity rescaling at output.
+        # Без обратной частотной поправки.
         return latent @ self.v[:self.n_items].T
 
 class MostPopular:

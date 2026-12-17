@@ -1,4 +1,4 @@
-"""Rebuild the anonymous intermediate report from verified result artifacts."""
+"""Собирает промежуточный PDF из сохранённых результатов."""
 from pathlib import Path
 import json
 import os

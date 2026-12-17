@@ -1,4 +1,4 @@
-"""Check completeness, provenance consistency and NPZ-derived metrics."""
+"""Проверяет комплектность запусков, хеши и NDCG по рангам."""
 import argparse
 import hashlib
 import json

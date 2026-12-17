@@ -1,4 +1,4 @@
-"""Run each training seed in a fresh process; resume only identical manifests."""
+"""Обучает модели по seed и сохраняет метрики и ранги."""
 import argparse
 import hashlib
 import json
